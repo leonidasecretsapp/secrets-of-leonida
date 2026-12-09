@@ -42,7 +42,7 @@ jobs:
         run: npx cap sync android
 
       - name: Build debug APK
-        run: ./gradlew assembleDebug
+        run: bash ./gradlew assembleDebug
         working-directory: mobile/android
 
       - name: Upload APK
