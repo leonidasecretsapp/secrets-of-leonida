@@ -1,0 +1,51 @@
+# Secrets of Leonida — iOS TestFlight build (TEMPLATE, manual trigger only)
+# Requires: a GitHub repo containing this mobile/ folder, Apple Developer
+# Program membership ($99/yr), and these repository secrets (never commit
+# the values themselves):
+#   ASC_KEY_ID        App Store Connect API key ID
+#   ASC_ISSUER_ID     App Store Connect API issuer ID
+#   ASC_KEY_CONTENT   the .p8 key file, base64-encoded
+# See docs/ios-cloud-build.md for the full checklist.
+# Runs on: macos-latest (GitHub-hosted macOS runner — free on public repos).
+name: iOS TestFlight build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install JS dependencies
+        run: npm ci
+
+      - name: Rebuild web bundle (offline snapshot)
+        run: node scripts/build-www.mjs
+
+      - name: Sync Capacitor iOS project
+        run: npx cap sync ios
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.2"
+          bundler-cache: true
+          working-directory: mobile/ios/fastlane
+
+      - name: Build and upload to TestFlight
+        run: bundle exec fastlane beta
+        working-directory: mobile/ios/fastlane
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}

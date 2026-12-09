@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Secrets of Leonida</string>
+    <string name="title_activity_main">Secrets of Leonida</string>
+    <string name="package_name">com.leonidasecrets.app</string>
+    <string name="custom_url_scheme">com.leonidasecrets.app</string>
+</resources>
