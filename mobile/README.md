@@ -55,15 +55,49 @@ Consequences for the test build (important for Javier's testing):
 
 - Works fully offline. All 31 secrets, map, search, filters,
   favorites, “I found it”, language toggle and the submission form work.
-- **Progress/favorites/submissions live only on that device**
+- **Progress/favorites/language live only on that device**
   (localStorage). They do **not** sync with the web app, and a
-  reinstall wipes them. Submissions stay “pending” on the device —
-  they are not sent anywhere.
+  reinstall wipes them. Submissions sent while online **are** also
+  stored in the Cloudflare backend (see "Backend" below) and emailed
+  to the team; the local copy is kept as a record. Submissions made
+  offline stay local-only until the user is back online — the shim
+  retries the backend on the next submit, it does not queue old ones.
 - The catalog is a **snapshot of 2026-12-09**. The web app's weekly
   updates do not flow in automatically. Refresh with:
   `bun scripts/snapshot-catalog.mjs && node scripts/build-www.mjs &&
   npx cap sync android` (and `npx cap sync ios` on a Mac).
 - No ads, no in-app purchase yet. No analytics. No push.
+
+## Backend (Dec 9, 2026)
+
+- Live Cloudflare Worker: `https://secrets-of-leonida-api.leonidasecretsapp.workers.dev`
+  (`GET /health` → `{"ok":true}`; `POST /submit-secret` verified live
+  via curl from Javier's computer on 2026-12-09 — response
+  `{"ok":true,"id":1,"email_sent":true}` and the email arrived in
+  `leonidasecretsapp@gmail.com` at 19:12 EST). Code in
+  `workspace/secrets-of-leonida/backend/` (Worker + D1 + Resend, $0).
+- `submitSecret` in `src-offline/offline-actions.js` (copied to
+  `www/offline-actions.js` by `scripts/build-www.mjs`) now tries the
+  Worker first: on success the submission is stored server-side
+  (pending verification, email sent) and locally with the Worker's id
+  (`backendId`, `emailSent`, `sentToBackend: true`). On a Worker 400
+  validation error nothing is stored and the Worker's message is
+  shown. On network failure, timeout (8 s), 429 rate-limit or any
+  other non-400 error it falls back to the old local-only behaviour
+  (`sentToBackend: false`) and still returns a local id, so the form
+  works offline. Local validation (title ≥ 3, description ≥ 10 chars)
+  still runs first.
+- Progress, favorites and language are **still local-only** — only
+  submissions go to the backend.
+- Shim logic is covered by `test-backend-shim.mjs` (19 checks:
+  Worker success / 400 / network failure / 429 / local validation) —
+  run with `node test-backend-shim.mjs`. It uses mocked fetch and
+  never calls the real Worker.
+- **Next step:** Javier tests a new APK built via GitHub Actions
+  after approving these local changes (local first, then sync
+  `mobile/` to the GitHub repo `leonidasecretsapp/secrets-of-leonida`
+  — do NOT push from this VM). Then test one submission from the S26
+  and check that the email arrives in `leonidasecretsapp@gmail.com`.
 
 ## Rebuild (after a web-app change)
 

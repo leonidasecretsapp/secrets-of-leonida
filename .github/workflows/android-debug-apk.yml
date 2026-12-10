@@ -32,6 +32,8 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      # No android-actions/setup-android: ubuntu-latest already ships the
+      # Android SDK (ANDROID_HOME). That step failed run #1 in 11s.
       - name: Install JS dependencies
         run: npm ci
 
@@ -42,6 +44,7 @@ jobs:
         run: npx cap sync android
 
       - name: Build debug APK
+        # bash ./gradlew: gradlew lost its +x bit when uploaded from Windows, ./gradlew fails with Permission denied (exit 126).
         run: bash ./gradlew assembleDebug
         working-directory: mobile/android
 
