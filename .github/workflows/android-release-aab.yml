@@ -1,0 +1,59 @@
+# Secrets of Leonida — Android release AAB (manual trigger only)
+# Builds the signed release App Bundle for Google Play.
+# Requires these GitHub repository secrets (Settings > Secrets and variables > Actions):
+#   ANDROID_KEYSTORE_BASE64  - base64 of the upload keystore (.jks), see README.md
+#   ANDROID_KEYSTORE_PASSWORD - the keystore password
+#   ANDROID_KEY_ALIAS        - the key alias (upload)
+#   ANDROID_KEY_PASSWORD     - the key password
+# The keystore file and passwords are NEVER committed to the repo.
+# Output: app-release.aab, versionCode 1, versionName 1.0, applicationId com.leonidasecrets.app
+name: Android release AAB
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install JS dependencies
+        run: npm ci
+
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+
+      - name: Decode upload keystore
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > android/upload-keystore.jks
+          ls -lh android/upload-keystore.jks
+
+      - name: Build release AAB
+        run: bash ./gradlew bundleRelease
+        working-directory: mobile/android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/mobile/android/upload-keystore.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+      - name: Upload AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: secrets-of-leonida-release-aab
+          path: mobile/android/app/build/outputs/bundle/release/app-release.aab
