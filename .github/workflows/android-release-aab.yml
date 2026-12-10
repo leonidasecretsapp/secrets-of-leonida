@@ -44,6 +44,11 @@ jobs:
           ls -lh android/upload-keystore.jks
           file android/upload-keystore.jks
 
+      - name: Validate keystore
+        # Fails fast with a clear message if the base64 secret is truncated/corrupt.
+        # A healthy keystore lists alias "upload" as a PrivateKeyEntry.
+        run: keytool -list -keystore android/upload-keystore.jks -storetype PKCS12 -storepass "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}"
+
       - name: Build release AAB
         run: bash ./gradlew bundleRelease
         working-directory: mobile/android
