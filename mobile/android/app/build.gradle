@@ -20,6 +20,7 @@ android {
         release {
             // Release signing comes from GitHub Actions secrets (CI only).
             // Locally, without these env vars, the release build stays unsigned.
+            storeType "PKCS12"
             storeFile file(System.getenv("ANDROID_KEYSTORE_PATH") ?: "upload-keystore.jks")
             storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
             keyAlias System.getenv("ANDROID_KEY_ALIAS") ?: "upload"
