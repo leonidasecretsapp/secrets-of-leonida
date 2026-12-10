@@ -99,6 +99,30 @@ Consequences for the test build (important for Javier's testing):
   — do NOT push from this VM). Then test one submission from the S26
   and check that the email arrives in `leonidasecretsapp@gmail.com`.
 
+## v1 (Dec 9, 2026) — Trucos tab + contact footer
+
+- Web v1 approved by Javier Dec 9 evening and synced into this mobile
+  build via `node scripts/build-www.mjs` (31 secrets, rebuild ran clean).
+- New **Trucos / Tricks** tab: 9 verified tricks (incl. the silencer
+  trick) + a post-story cheats section (4 confirmed codes, with the
+  trophy/saving warning), bilingual EN/ES with category filters.
+  Verified in rebuilt `www/`: "Trucos"/"Tricks", cheat codes and trick
+  content (Moses, WAiNK, silenciador/suppressor) present in the bundle.
+- Contact footer at the bottom of both Secrets and Tricks tabs:
+  `mailto:leonidasecretsapp@gmail.com` (EN/ES), verified in rebuilt `www/`.
+- Secrets catalog unchanged: still 31. `catalog-snapshot.json` needed no
+  refresh (same 31 slugs).
+- Backend wiring unchanged: `www/offline-actions.js` is byte-identical
+  to `src-offline/offline-actions.js`, still contains `BACKEND_URL` and
+  the backend-first `submitSecret` (Worker first, local fallback).
+  Shim tests: `node test-backend-shim.mjs` → 19 passed, 0 failed.
+- `npx cap sync android` succeeded; synced Android assets verified to
+  contain Trucos, the mailto footer, `BACKEND_URL` and the 31-secret
+  catalog. No Gradle/APK build attempted (known VM failure).
+- Next step: sync `mobile/` to the GitHub repo
+  `leonidasecretsapp/secrets-of-leonida`, run the "Android debug APK"
+  workflow, install on the S26 and check the Trucos tab + footer.
+
 ## Rebuild (after a web-app change)
 
 ```sh
