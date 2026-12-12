@@ -11,7 +11,10 @@ name: Android release AAB
 
 on:
   workflow_dispatch:
-
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/**'
 jobs:
   build:
     runs-on: ubuntu-latest
