@@ -19,3 +19,14 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# --- R8 (enabled 2026-12-13 for Google Play code-size requirements) ---
+# Capacitor bridges JS <-> Java by reflection/annotation scanning.
+-keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
+-keep class com.getcapacitor.** { *; }
+-keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
+-keepclassmembers class * {
+    @com.getcapacitor.PluginMethod public *;
+    @android.webkit.JavascriptInterface public *;
+}
+-dontwarn com.getcapacitor.**
