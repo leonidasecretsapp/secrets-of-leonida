@@ -16,7 +16,7 @@ store. No money spent. No developer accounts created.**
 |---|---|
 | `capacitor.config.ts` | App ID/name, `www` webDir, dark splash background `#12082e` |
 | `www/` | Built web bundle for the wrapper (generated, see below) |
-| `catalog-snapshot.json` | Static snapshot of the 72 secrets, taken from the web app's `server/src/catalog.ts` on 2026-12-21 |
+| `catalog-snapshot.json` | Static snapshot of the 76 secrets, taken from the web app's `server/src/catalog.ts` on 2026-12-21 |
 | `src-offline/offline-actions.js` | Local replacement for the server `./actions` endpoint (see below) |
 | `scripts/build-www.mjs` | Rebuilds `www/` from the web prototype (read-only copy) |
 | `scripts/snapshot-catalog.mjs` | Refresh the catalog snapshot with Bun |
@@ -245,10 +245,10 @@ once), and his Apple ID email for the TestFlight internal-tester
 invite. No iPad UDID is needed for TestFlight. Nothing has been
 signed up for and no credentials exist yet.
 
-## Catalog 48 → 72 synced to mobile (Dec 21, 2026)
+## Catalog 48 → 76 synced to mobile (Dec 21, 2026)
 
-- Web catalog grew 48 → 72 and was synced into this mobile build:
-  `bun scripts/snapshot-catalog.mjs` (72 secrets),
+- Web catalog grew 48 → 76 and was synced into this mobile build:
+  `bun scripts/snapshot-catalog.mjs` (76 secrets),
   `node scripts/build-www.mjs`, shim tests 19/19, `npx cap sync android`.
 - Includes the Dec 14–16 web fixes: scroll-lock with the secret sheet
   open, go-to-top/bottom buttons, the sticky ♥ Favorites / 👁 Still
@@ -256,3 +256,6 @@ signed up for and no credentials exist yet.
   (emailQueued, offline queue with retry, local IDs + backendId,
   real error messages).
 - versionCode 4 → 5, versionName 1.0 → 1.1.
+- Same 1.1 re-synced later on Dec 21 (before any Play upload, so
+  versionCode stays 5) adding the welcome / what's-new window with
+  the Instagram link and secrets 73–76 (76 total).
