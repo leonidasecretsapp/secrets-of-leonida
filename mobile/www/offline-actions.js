@@ -118,21 +118,48 @@
   // Store a submission locally and return its id. When called with an
   // explicit id (the Worker's id on success) that id is used; otherwise
   // a new local id (max + 1) is assigned.
-  function storeSubmissionLocally(record, explicitId) {
+  function storeSubmissionLocally(record) {
     var subs = read("sol_submissions_v1", []);
+    // Always a LOCAL id; the Worker's id lives in backendId. Sharing
+    // one id space let deleteSubmission remove two records at once.
     var id =
-      typeof explicitId === "number"
-        ? explicitId
-        : subs.reduce(function (m, s) {
-            return Math.max(m, s.id || 0);
-          }, 0) + 1;
+      subs.reduce(function (m, s) {
+        return Math.max(m, s.id || 0);
+      }, 0) + 1;
     var stored = Object.assign({}, record, { id: id });
     subs.push(stored);
     write("sol_submissions_v1", subs);
     return id;
   }
 
+  var retrying = false;
+  function retryPending() {
+    if (retrying) return;
+    var subs = read("sol_submissions_v1", []);
+    var pending = subs.filter(function (s) { return s.sentToBackend === false; });
+    if (!pending.length) return;
+    retrying = true;
+    var chain = Promise.resolve();
+    pending.forEach(function (sub) {
+      chain = chain.then(function () {
+        return postToBackend({ title: sub.title, description: sub.description, zone: sub.zone, category: sub.category, lang: sub.lang || "en" }).then(function (res) {
+          if (res.ok && res.data && res.data.ok === true) {
+            var all = read("sol_submissions_v1", []);
+            all.forEach(function (s) {
+              if (s.id === sub.id) { s.sentToBackend = true; s.backendId = res.data.id; s.emailSent = res.data.email_sent === true; }
+            });
+            write("sol_submissions_v1", all);
+          }
+        }, function () {});
+      });
+    });
+    chain.then(function () { retrying = false; });
+  }
+  if (window.addEventListener) window.addEventListener("online", retryPending);
+  setTimeout(retryPending, 1500);
+
   function getState(catalog) {
+    retryPending();
     var progress = read("sol_progress_v1", {});
     var submissions = read("sol_submissions_v1", []);
     var lang = read("sol_lang_v1", "en");
@@ -214,6 +241,7 @@
             category: args.category,
             description: description,
             status: "pending",
+            lang: lang,
             createdAt: new Date().toISOString(),
           };
           // Online first: try the live backend, fall back to local-only
@@ -235,23 +263,26 @@
                     backendId: backendId,
                     emailSent: res.data.email_sent === true,
                     sentToBackend: true,
-                  }),
-                  backendId
+                  })
                 );
-                return { id: id };
+                return {
+                  id: id,
+                  emailQueued: res.data.email_sent === true,
+                  pendingSync: false,
+                };
               }
               // Any other HTTP status (429, 500, ...) -> local fallback.
               var localId = storeSubmissionLocally(
                 Object.assign({}, baseRecord, { sentToBackend: false })
               );
-              return { id: localId };
+              return { id: localId, emailQueued: false, pendingSync: true };
             },
             function () {
               // Network failure / timeout -> local fallback, never throw.
               var fallbackId = storeSubmissionLocally(
                 Object.assign({}, baseRecord, { sentToBackend: false })
               );
-              return { id: fallbackId };
+              return { id: fallbackId, emailQueued: false, pendingSync: true };
             }
           );
         }

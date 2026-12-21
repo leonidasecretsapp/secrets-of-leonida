@@ -120,10 +120,10 @@ const goodArgs = {
 {
   const env = makeEnv("success");
   const r = await env.submit(goodArgs);
-  check("(a) success returns data.id 42", r.body.data && r.body.data.id === 42, r);
+  check("(a) success returns local id + emailQueued", r.body.data && r.body.data.id === 1 && r.body.data.emailQueued === true && r.body.data.pendingSync === false, r);
   const subs = env.submissions();
   check("(a) one submission stored", subs.length === 1, subs);
-  check("(a) stored id is backend id 42", subs[0] && subs[0].id === 42, subs);
+  check("(a) stored id is local, not backend", subs[0] && subs[0].id === 1, subs);
   check("(a) backendId recorded", subs[0] && subs[0].backendId === 42, subs);
   check("(a) emailSent true", subs[0] && subs[0].emailSent === true, subs);
   check("(a) sentToBackend true", subs[0] && subs[0].sentToBackend === true, subs);

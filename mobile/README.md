@@ -5,7 +5,7 @@ Capacitor 7 wrapper around the existing web prototype
 store. No money spent. No developer accounts created.**
 
 - App ID: `com.leonidasecrets.app`
-- App name: Secrets of Leonida, version 1.0 (build 1)
+- App name: Secrets of Leonida, version 1.1 (build 5)
 - Default language: English (ES toggle in-app, as in the web app)
 - Map / coordinate credit preserved: the app footer and map overlay
   already say “Map data from Open GTA 6 Map (fbritoferreira), CC BY 4.0”.
@@ -16,11 +16,11 @@ store. No money spent. No developer accounts created.**
 |---|---|
 | `capacitor.config.ts` | App ID/name, `www` webDir, dark splash background `#12082e` |
 | `www/` | Built web bundle for the wrapper (generated, see below) |
-| `catalog-snapshot.json` | Static snapshot of the 31 secrets, taken from the web app's `server/src/catalog.ts` on 2026-12-09 |
+| `catalog-snapshot.json` | Static snapshot of the 72 secrets, taken from the web app's `server/src/catalog.ts` on 2026-12-21 |
 | `src-offline/offline-actions.js` | Local replacement for the server `./actions` endpoint (see below) |
 | `scripts/build-www.mjs` | Rebuilds `www/` from the web prototype (read-only copy) |
 | `scripts/snapshot-catalog.mjs` | Refresh the catalog snapshot with Bun |
-| `android/` | Capacitor Android project (SDK 35, min SDK 23, AGP 8.7.2) |
+| `android/` | Capacitor Android project (SDK 36, min SDK 24, AGP 8.11.1, R8 minify + shrinkResources in release) |
 | `ios/` | Capacitor iOS project (bundle ID `com.leonidasecrets.app`, iOS 14.0+) |
 | `assets/icon.png`, `assets/splash.png` | Icon/splash sources, made from the neon profile image |
 | `.github/workflows/android-debug-apk.yml` | Cloud build for the debug APK (manual trigger) |
@@ -123,6 +123,34 @@ Consequences for the test build (important for Javier's testing):
   `leonidasecretsapp/secrets-of-leonida`, run the "Android debug APK"
   workflow, install on the S26 and check the Trucos tab + footer.
 
+## Lighthouse Ghosts enrichment synced to mobile (Dec 10, 2026)
+
+- Web enrichment Dec 10 morning (full 4-step Lighthouse Ghosts, EN/ES)
+  synced into this mobile build: `bun scripts/snapshot-catalog.mjs`
+  (31 secrets), `node scripts/build-www.mjs`, shim tests 19/19,
+  `npx cap sync android`. Verified in rebuilt `www/catalog.json` and in
+  Android assets: St Lucia Lighthouse on Little Hardin Island, ghosts
+  after midnight, logbook, ~1:30 AM dive for the Cursed Knife, ghost ship
+  before sunrise.
+- Synced into `../repo/mobile/` (catalog, `www/`, Android assets) and
+  packed as `../repo-for-github-v11.zip`. Next step: Javier pushes via
+  GitHub Desktop, runs the "Android debug APK" workflow, installs on the
+  S26 and checks the Lighthouse Ghosts card.
+
+## Catalog 31 → 36 synced to mobile (Dec 11, 2026)
+
+- Web catalog grew 31 → 36 on Dec 10–11 and was synced into this mobile
+  build: `bun scripts/snapshot-catalog.mjs` (36 secrets),
+  `node scripts/build-www.mjs`, shim tests 19/19, `npx cap sync android`.
+  Verified 36 in `www/catalog.json` and in Android assets, including the
+  five new cards — By Invitation Only, Platypus IV, the Belpoint yacht,
+  the 10 free hidden cars and the Leviathan skeleton — plus the Hotel
+  Marbelle reward now naming Lucia's Crowex Ambassador "Breakfast" watch.
+- Synced into `../repo/mobile/` and packed as
+  `../repo-for-github-v12.zip`. versionCode is still 2: fine for a debug
+  APK on the S26; bump to 3 before uploading a new AAB to Play, since
+  versionCode 2 is already used in Internal testing.
+
 ## Release AAB for Google Play (Dec 9, 2026)
 
 - Play developer account created as personal Dec 9 night; v1 is clean
@@ -216,3 +244,15 @@ App Store Connect API key (Key ID + Issuer ID + `.p8`, downloadable
 once), and his Apple ID email for the TestFlight internal-tester
 invite. No iPad UDID is needed for TestFlight. Nothing has been
 signed up for and no credentials exist yet.
+
+## Catalog 48 → 72 synced to mobile (Dec 21, 2026)
+
+- Web catalog grew 48 → 72 and was synced into this mobile build:
+  `bun scripts/snapshot-catalog.mjs` (72 secrets),
+  `node scripts/build-www.mjs`, shim tests 19/19, `npx cap sync android`.
+- Includes the Dec 14–16 web fixes: scroll-lock with the secret sheet
+  open, go-to-top/bottom buttons, the sticky ♥ Favorites / 👁 Still
+  missing bar, and the 4 high-priority submission-form fixes
+  (emailQueued, offline queue with retry, local IDs + backendId,
+  real error messages).
+- versionCode 4 → 5, versionName 1.0 → 1.1.

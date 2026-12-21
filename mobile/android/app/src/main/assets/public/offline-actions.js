@@ -1,0 +1,347 @@
+/* Secrets of Leonida — offline actions shim (with live backend for submissions).
+ *
+ * The web prototype's React client POSTs { action, args, actionCallId }
+ * to "./actions" and expects { data } back (see @hatch/space-sdk client).
+ * In the hosted Muse space that endpoint is served by server/src/actions.ts
+ * backed by SQLite (app.db). Inside a Capacitor WebView there is no such
+ * server, so this shim — loaded BEFORE the React bundle in www/index.html —
+ * intercepts those fetches and answers them locally, EXCEPT for
+ * submitSecret, which now tries the live Cloudflare backend first:
+ *
+ *   POST https://secrets-of-leonida-api.leonidasecretsapp.workers.dev/submit-secret
+ *   - Online + Worker success: the submission is stored in the Worker's
+ *     D1 database (pending verification) and the team is emailed via
+ *     Resend; the local copy is kept too, with the Worker's id.
+ *   - Worker 400 (validation): nothing is stored locally; the Worker's
+ *     error message is thrown so the UI shows it.
+ *   - Network failure, timeout (8 s), 429 rate-limit or any other
+ *     non-400 HTTP error: falls back to the old local-only behaviour
+ *     (stored in localStorage, sentToBackend: false) and returns the
+ *     local id, so the form still works offline.
+ *
+ *   - catalog: a static snapshot (www/catalog.json) of the 31 secrets,
+ *     taken from server/src/catalog.ts on 2026-12-09. It does NOT track
+ *     later weekly updates to the web app; re-run scripts/build-www.mjs
+ *     to refresh the snapshot.
+ *   - progress (found / favorite), language and community submissions:
+ *     stored in localStorage on the device only. They do NOT sync back
+ *     to the web app's app.db, and a reinstall wipes them. That is
+ *     expected for a test build. (Submissions sent to the backend ARE
+ *     also stored server-side, independently of the local copy.)
+ *   - every other fetch passes through untouched.
+ *
+ * Map / coordinate credit is unchanged: the app footer and map overlay
+ * already carry "Map data from Open GTA 6 Map (fbritoferreira), CC BY 4.0".
+ */
+(function () {
+  if (window.__solOffline) return;
+  window.__solOffline = true;
+
+  // Live Cloudflare Worker (deployed 2026-12-09, verified live:
+  // GET /health -> {"ok":true}; POST /submit-secret tested via curl,
+  // email arrived in leonidasecretsapp@gmail.com).
+  var BACKEND_URL =
+    "https://secrets-of-leonida-api.leonidasecretsapp.workers.dev";
+
+  var origFetch = window.fetch.bind(window);
+  var catalogPromise = null;
+
+  function loadCatalog() {
+    if (!catalogPromise) {
+      catalogPromise = origFetch("./catalog.json").then(function (r) {
+        if (!r.ok) throw new Error("catalog.json HTTP " + r.status);
+        return r.json();
+      });
+    }
+    return catalogPromise;
+  }
+
+  function read(key, fallback) {
+    try {
+      var v = localStorage.getItem(key);
+      return v ? JSON.parse(v) : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+  function write(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (e) {
+      /* storage full / private mode — progress just won't persist */
+    }
+  }
+
+  // POST a submission to the live Cloudflare Worker. Resolves with
+  // { status, ok, data } where data is the parsed JSON body (or null).
+  // Rejects on network failure / timeout. Uses the ORIGINAL fetch so
+  // the shim's own ./actions interception does not recurse.
+  function postToBackend(payload) {
+    var controller = null;
+    var timer = null;
+    var signal;
+    try {
+      if (typeof AbortController !== "undefined") {
+        controller = new AbortController();
+        signal = controller.signal;
+        timer = setTimeout(function () {
+          try {
+            controller.abort();
+          } catch (e) {}
+        }, 8000);
+      }
+    } catch (e) {}
+    var opts = {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    };
+    if (signal) opts.signal = signal;
+    return origFetch(BACKEND_URL + "/submit-secret", opts).then(
+      function (r) {
+        if (timer) clearTimeout(timer);
+        return r.text().then(function (text) {
+          var data = null;
+          try {
+            data = JSON.parse(text);
+          } catch (e) {}
+          return { status: r.status, ok: r.ok, data: data };
+        });
+      },
+      function (err) {
+        if (timer) clearTimeout(timer);
+        throw err;
+      }
+    );
+  }
+
+  // Store a submission locally and return its id. When called with an
+  // explicit id (the Worker's id on success) that id is used; otherwise
+  // a new local id (max + 1) is assigned.
+  function storeSubmissionLocally(record) {
+    var subs = read("sol_submissions_v1", []);
+    // Always a LOCAL id; the Worker's id lives in backendId. Sharing
+    // one id space let deleteSubmission remove two records at once.
+    var id =
+      subs.reduce(function (m, s) {
+        return Math.max(m, s.id || 0);
+      }, 0) + 1;
+    var stored = Object.assign({}, record, { id: id });
+    subs.push(stored);
+    write("sol_submissions_v1", subs);
+    return id;
+  }
+
+  var retrying = false;
+  function retryPending() {
+    if (retrying) return;
+    var subs = read("sol_submissions_v1", []);
+    var pending = subs.filter(function (s) { return s.sentToBackend === false; });
+    if (!pending.length) return;
+    retrying = true;
+    var chain = Promise.resolve();
+    pending.forEach(function (sub) {
+      chain = chain.then(function () {
+        return postToBackend({ title: sub.title, description: sub.description, zone: sub.zone, category: sub.category, lang: sub.lang || "en" }).then(function (res) {
+          if (res.ok && res.data && res.data.ok === true) {
+            var all = read("sol_submissions_v1", []);
+            all.forEach(function (s) {
+              if (s.id === sub.id) { s.sentToBackend = true; s.backendId = res.data.id; s.emailSent = res.data.email_sent === true; }
+            });
+            write("sol_submissions_v1", all);
+          }
+        }, function () {});
+      });
+    });
+    chain.then(function () { retrying = false; });
+  }
+  if (window.addEventListener) window.addEventListener("online", retryPending);
+  setTimeout(retryPending, 1500);
+
+  function getState(catalog) {
+    retryPending();
+    var progress = read("sol_progress_v1", {});
+    var submissions = read("sol_submissions_v1", []);
+    var lang = read("sol_lang_v1", "en");
+    if (lang !== "es" && lang !== "en") lang = "en";
+    var secrets = catalog
+      .slice()
+      .sort(function (a, b) {
+        return (
+          a.zone.localeCompare(b.zone) || a.titleEn.localeCompare(b.titleEn)
+        );
+      })
+      .map(function (s) {
+        var p = progress[s.slug] || {};
+        return Object.assign({}, s, {
+          found: p.found === true,
+          favorite: p.favorite === true,
+        });
+      });
+    return {
+      secrets: secrets,
+      submissions: submissions
+        .slice()
+        .sort(function (a, b) {
+          return b.id - a.id;
+        })
+        .slice(0, 50),
+      lang: lang,
+    };
+  }
+
+  function handle(action, args) {
+    args = args || {};
+    return loadCatalog().then(function (catalog) {
+      switch (action) {
+        case "getState":
+          return getState(catalog);
+
+        case "seedSecrets":
+          return { seeded: 0, updated: 0, total: catalog.length };
+
+        case "setProgress": {
+          var progress = read("sol_progress_v1", {});
+          var cur = progress[args.slug] || { found: false, favorite: false };
+          var found =
+            typeof args.found === "boolean" ? args.found : cur.found;
+          var favorite =
+            typeof args.favorite === "boolean"
+              ? args.favorite
+              : cur.favorite;
+          progress[args.slug] = { found: found, favorite: favorite };
+          write("sol_progress_v1", progress);
+          return { slug: args.slug, found: found, favorite: favorite };
+        }
+
+        case "setLang": {
+          var lang = args.lang === "es" ? "es" : "en";
+          write("sol_lang_v1", lang);
+          return { lang: lang };
+        }
+
+        case "submitSecret": {
+          if (!args.title || String(args.title).trim().length < 3)
+            throw new Error("Title needs at least 3 characters.");
+          if (!args.description || String(args.description).trim().length < 10)
+            throw new Error("Description needs at least 10 characters.");
+          var title = String(args.title).trim();
+          var description = String(args.description).trim();
+          var lang = args.lang === "es" ? "es" : "en";
+          var payload = {
+            title: title,
+            description: description,
+            zone: args.zone,
+            category: args.category,
+            lang: lang,
+          };
+          var baseRecord = {
+            title: title,
+            zone: args.zone,
+            category: args.category,
+            description: description,
+            status: "pending",
+            lang: lang,
+            createdAt: new Date().toISOString(),
+          };
+          // Online first: try the live backend, fall back to local-only
+          // on network failure / timeout / 429 / any non-400 error.
+          // A Worker 400 is a validation error: throw it, store nothing.
+          return postToBackend(payload).then(
+            function (res) {
+              if (res.status === 400) {
+                var msg =
+                  (res.data && (res.data.error || res.data.message)) ||
+                  "The backend rejected this submission.";
+                throw new Error(String(msg));
+              }
+              if (res.ok && res.data && res.data.ok === true) {
+                var backendId =
+                  typeof res.data.id === "number" ? res.data.id : undefined;
+                var id = storeSubmissionLocally(
+                  Object.assign({}, baseRecord, {
+                    backendId: backendId,
+                    emailSent: res.data.email_sent === true,
+                    sentToBackend: true,
+                  })
+                );
+                return {
+                  id: id,
+                  emailQueued: res.data.email_sent === true,
+                  pendingSync: false,
+                };
+              }
+              // Any other HTTP status (429, 500, ...) -> local fallback.
+              var localId = storeSubmissionLocally(
+                Object.assign({}, baseRecord, { sentToBackend: false })
+              );
+              return { id: localId, emailQueued: false, pendingSync: true };
+            },
+            function () {
+              // Network failure / timeout -> local fallback, never throw.
+              var fallbackId = storeSubmissionLocally(
+                Object.assign({}, baseRecord, { sentToBackend: false })
+              );
+              return { id: fallbackId, emailQueued: false, pendingSync: true };
+            }
+          );
+        }
+
+        case "deleteSubmission": {
+          var kept = read("sol_submissions_v1", []).filter(function (s) {
+            return s.id !== args.id;
+          });
+          write("sol_submissions_v1", kept);
+          return { ok: true };
+        }
+
+        default:
+          throw new Error("Unknown action (offline shim): " + action);
+      }
+    });
+  }
+
+  window.fetch = function (input, init) {
+    var url = typeof input === "string" ? input : input && input.url;
+    try {
+      var u = new URL(url, window.location.href);
+      if (
+        u.pathname.replace(/\/$/, "").endsWith("/actions") &&
+        init &&
+        String(init.method || "GET").toUpperCase() === "POST"
+      ) {
+        var body;
+        try {
+          body = JSON.parse(init.body);
+        } catch (e) {
+          return origFetch(input, init);
+        }
+        return handle(body.action, body.args || {}).then(
+          function (data) {
+            return new Response(JSON.stringify({ data: data }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            });
+          },
+          function (err) {
+            return new Response(
+              JSON.stringify({
+                error: {
+                  code: "offline_action_failed",
+                  message: String((err && err.message) || err),
+                },
+              }),
+              {
+                status: 500,
+                headers: { "content-type": "application/json" },
+              }
+            );
+          }
+        );
+      }
+    } catch (e) {
+      /* not a URL we can parse — fall through to the real fetch */
+    }
+    return origFetch(input, init);
+  };
+})();
