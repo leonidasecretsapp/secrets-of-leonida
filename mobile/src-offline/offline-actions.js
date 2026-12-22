@@ -136,7 +136,8 @@
   function retryPending() {
     if (retrying) return;
     var subs = read("sol_submissions_v1", []);
-    var pending = subs.filter(function (s) { return s.sentToBackend === false; });
+    var now = Date.now();
+    var pending = subs.filter(function (s) { return s.sentToBackend === false && !s.rejected && !(s.nextRetryAt && s.nextRetryAt > now); });
     if (!pending.length) return;
     retrying = true;
     var chain = Promise.resolve();
@@ -146,9 +147,23 @@
           if (res.ok && res.data && res.data.ok === true) {
             var all = read("sol_submissions_v1", []);
             all.forEach(function (s) {
-              if (s.id === sub.id) { s.sentToBackend = true; s.backendId = res.data.id; s.emailSent = res.data.email_sent === true; }
+              if (s.id === sub.id) { s.sentToBackend = true; s.backendId = res.data.id; s.emailSent = res.data.email_sent === true; delete s.nextRetryAt; }
             });
             write("sol_submissions_v1", all);
+          } else if (res.status === 400) {
+            // Rejected for good: never retry this one.
+            var all400 = read("sol_submissions_v1", []);
+            all400.forEach(function (s) {
+              if (s.id === sub.id) { s.rejected = true; s.status = "rejected"; delete s.nextRetryAt; }
+            });
+            write("sol_submissions_v1", all400);
+          } else if (res.status === 429) {
+            // Rate limited: wait 5 minutes before retrying.
+            var all429 = read("sol_submissions_v1", []);
+            all429.forEach(function (s) {
+              if (s.id === sub.id) { s.nextRetryAt = Date.now() + 5 * 60 * 1000; }
+            });
+            write("sol_submissions_v1", all429);
           }
         }, function () {});
       });
@@ -181,6 +196,9 @@
     return {
       secrets: secrets,
       submissions: submissions
+        .map(function (s) {
+          return Object.assign({}, s, { pendingSync: s.sentToBackend === false && !s.rejected });
+        })
         .slice()
         .sort(function (a, b) {
           return b.id - a.id;
