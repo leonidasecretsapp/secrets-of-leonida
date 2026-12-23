@@ -238,6 +238,54 @@
           return { lang: lang };
         }
 
+        case "importProgress": {
+          // Restore an exported progress backup (Settings > Your
+          // progress). Mirrors the web server action: replaces ALL
+          // progress, ignores slugs not in the catalog, dedupes, and
+          // restores the interface language. The client validates the
+          // backup file shape and asks before overwriting.
+          if (!Array.isArray(args.found) || !Array.isArray(args.favorites))
+            throw new Error("Invalid progress backup.");
+          var known = {};
+          catalog.forEach(function (s) {
+            known[s.slug] = true;
+          });
+          var clean = function (list) {
+            var seen = {};
+            return list.filter(function (slug) {
+              if (typeof slug !== "string" || !known[slug] || seen[slug])
+                return false;
+              seen[slug] = true;
+              return true;
+            });
+          };
+          var foundList = clean(args.found);
+          var favoriteList = clean(args.favorites);
+          var foundSet = {};
+          foundList.forEach(function (slug) {
+            foundSet[slug] = true;
+          });
+          var favoriteSet = {};
+          favoriteList.forEach(function (slug) {
+            favoriteSet[slug] = true;
+          });
+          var restored = {};
+          foundList.concat(favoriteList).forEach(function (slug) {
+            restored[slug] = {
+              found: foundSet[slug] === true,
+              favorite: favoriteSet[slug] === true,
+            };
+          });
+          write("sol_progress_v1", restored);
+          var importLang = args.lang === "es" ? "es" : "en";
+          write("sol_lang_v1", importLang);
+          return {
+            found: foundList.length,
+            favorites: favoriteList.length,
+            lang: importLang,
+          };
+        }
+
         case "submitSecret": {
           if (!args.title || String(args.title).trim().length < 3)
             throw new Error("Title needs at least 3 characters.");

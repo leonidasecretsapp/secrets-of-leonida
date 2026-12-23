@@ -37,7 +37,7 @@ class MockResponse {
   }
 }
 
-function makeEnv(scenario) {
+function makeEnv(scenario, catalog = []) {
   const store = {};
   const localStorage = {
     getItem: (k) => (k in store ? store[k] : null),
@@ -51,7 +51,12 @@ function makeEnv(scenario) {
   async function mockFetch(url, opts) {
     const u = String(url);
     if (u.includes("catalog.json")) {
-      return { ok: true, status: 200, json: async () => [], text: async () => "[]" };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => catalog,
+        text: async () => JSON.stringify(catalog),
+      };
     }
     if (u === BACKEND_URL + "/submit-secret") {
       if (scenario === "success") {
@@ -98,6 +103,14 @@ function makeEnv(scenario) {
       const res = await windowObj.fetch("./actions", {
         method: "POST",
         body: JSON.stringify({ action: "submitSecret", args }),
+      });
+      const body = await res.json();
+      return { status: res.status, body };
+    },
+    async call(action, args) {
+      const res = await windowObj.fetch("./actions", {
+        method: "POST",
+        body: JSON.stringify({ action, args }),
       });
       const body = await res.json();
       return { status: res.status, body };
@@ -170,6 +183,66 @@ const goodArgs = {
   const r = await env.submit({ ...goodArgs, title: "ab" });
   check("(e) short title is an error", r.body.error != null, r);
   check("(e) nothing stored on validation error", env.submissions().length === 0);
+}
+
+// (f) importProgress restores backup offline, ignoring unknown slugs
+{
+  const catalog = [
+    { slug: "alpha", zone: "vice-city", titleEn: "Alpha" },
+    { slug: "beta", zone: "vice-city", titleEn: "Beta" },
+    { slug: "gamma", zone: "vice-city", titleEn: "Gamma" },
+  ];
+  const env = makeEnv("success", catalog);
+  // Pre-existing progress that the import must replace, not merge.
+  env.store["sol_progress_v1"] = JSON.stringify({
+    gamma: { found: true, favorite: true },
+  });
+  const r = await env.call("importProgress", {
+    found: ["alpha", "alpha", "no-such-slug"],
+    favorites: ["beta", "also-unknown"],
+    lang: "es",
+  });
+  check(
+    "(f) import returns deduped known counts + lang",
+    r.body.data &&
+      r.body.data.found === 1 &&
+      r.body.data.favorites === 1 &&
+      r.body.data.lang === "es",
+    r
+  );
+  const progress = JSON.parse(env.store["sol_progress_v1"] || "{}");
+  check(
+    "(f) found/favorite restored in localStorage",
+    progress.alpha?.found === true &&
+      progress.alpha?.favorite === false &&
+      progress.beta?.found === false &&
+      progress.beta?.favorite === true,
+    progress
+  );
+  check("(f) previous progress replaced, unknown slugs dropped", !progress.gamma && !progress["no-such-slug"], progress);
+  check("(f) language restored", JSON.parse(env.store["sol_lang_v1"]) === "es");
+  const state = await env.call("getState", {});
+  const bySlug = Object.fromEntries(state.body.data.secrets.map((s) => [s.slug, s]));
+  check(
+    "(f) getState reflects imported progress + lang",
+    bySlug.alpha.found === true && bySlug.beta.favorite === true && bySlug.gamma.found === false && state.body.data.lang === "es",
+    state.body.data
+  );
+}
+
+// (g) importProgress with empty backup clears progress; invalid args error
+{
+  const env = makeEnv("success", [{ slug: "alpha", zone: "vice-city", titleEn: "Alpha" }]);
+  env.store["sol_progress_v1"] = JSON.stringify({ alpha: { found: true, favorite: false } });
+  const bad = await env.call("importProgress", { found: "alpha", favorites: [], lang: "en" });
+  check("(g) invalid backup is an error", bad.body.error != null, bad);
+  check(
+    "(g) invalid backup keeps current progress",
+    JSON.parse(env.store["sol_progress_v1"]).alpha?.found === true
+  );
+  const r = await env.call("importProgress", { found: [], favorites: [], lang: "en" });
+  check("(g) empty backup imports as zero", r.body.data?.found === 0 && r.body.data?.favorites === 0, r);
+  check("(g) empty backup clears progress", env.store["sol_progress_v1"] === "{}");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
