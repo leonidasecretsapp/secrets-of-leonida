@@ -245,5 +245,27 @@ const goodArgs = {
   check("(g) empty backup clears progress", env.store["sol_progress_v1"] === "{}");
 }
 
+
+// (h) native export: Filesystem write + Share sheet via Capacitor bridge
+{
+  const env = makeEnv("success");
+  const calls = [];
+  globalThis.window.Capacitor = {
+    nativePromise: async (plugin, method, opts) => {
+      calls.push([plugin, method, opts]);
+      if (plugin === "Filesystem" && opts.directory === "DOCUMENTS")
+        throw new Error("permission denied");
+      if (plugin === "Filesystem") return { uri: "file:///cache/" + opts.path };
+      return {};
+    },
+  };
+  const r = await globalThis.window.__solNativeExport('{"found":[]}', "secrets-of-leonida-progress-2026-12-23.json");
+  check("(h) falls back to CACHE when DOCUMENTS fails", calls[0][2].directory === "DOCUMENTS" && calls[1][2].directory === "CACHE", calls);
+  check("(h) writes the JSON text utf8", calls[1][2].data === '{"found":[]}' && calls[1][2].encoding === "utf8", calls);
+  check("(h) opens share sheet with the file uri", calls[2][0] === "Share" && calls[2][2].files[0] === "file:///cache/secrets-of-leonida-progress-2026-12-23.json", calls);
+  check("(h) resolves shared", r.shared === true, r);
+  delete globalThis.window.Capacitor;
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

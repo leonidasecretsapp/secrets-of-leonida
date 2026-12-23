@@ -410,4 +410,119 @@
     }
     return origFetch(input, init);
   };
+
+  // ---- Native progress export (Capacitor only) ----
+  // The web client exports progress by creating a Blob and clicking an
+  // <a download> link. A Capacitor WebView silently ignores blob
+  // downloads, so on device nothing was saved. Here we intercept that
+  // exact click, write the JSON with @capacitor/filesystem and open the
+  // native share sheet (@capacitor/share) so the user can save it to
+  // Files/Drive or send it. In a plain browser (no Capacitor bridge)
+  // nothing is intercepted and the normal download happens.
+  function nativePlugin(plugin, method, opts) {
+    var C = window.Capacitor;
+    if (C && typeof C.nativePromise === "function") {
+      return C.nativePromise(plugin, method, opts || {});
+    }
+    if (C && C.Plugins && C.Plugins[plugin] && C.Plugins[plugin][method]) {
+      return C.Plugins[plugin][method](opts || {});
+    }
+    return Promise.reject(new Error("Capacitor plugin unavailable: " + plugin));
+  }
+  function isNative() {
+    var C = window.Capacitor;
+    return !!(
+      C &&
+      (typeof C.nativePromise === "function" ||
+        (C.Plugins && C.Plugins.Filesystem))
+    );
+  }
+  function nativeExport(text, filename) {
+    var name = filename || "secrets-of-leonida-progress.json";
+    function writeTo(directory) {
+      return nativePlugin("Filesystem", "writeFile", {
+        path: name,
+        data: text,
+        directory: directory,
+        encoding: "utf8",
+      });
+    }
+    // Prefer Documents (visible to the user); fall back to Cache,
+    // which always works, and share whichever file we managed to write.
+    return writeTo("DOCUMENTS")
+      .catch(function () {
+        return writeTo("CACHE");
+      })
+      .then(function (res) {
+        var uri = res && res.uri;
+        if (!uri) throw new Error("Filesystem writeFile returned no uri");
+        return nativePlugin("Share", "share", {
+          title: name,
+          text: name,
+          files: [uri],
+          dialogTitle: name,
+        }).then(function () {
+          return { uri: uri, shared: true };
+        });
+      });
+  }
+  // Exposed for tests / debugging.
+  window.__solNativeExport = nativeExport;
+
+  if (
+    typeof document !== "undefined" &&
+    document.addEventListener &&
+    typeof URL !== "undefined" &&
+    URL.createObjectURL
+  ) {
+    var blobUrls = {};
+    var origCreateObjectURL = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = function (blob) {
+      var url = origCreateObjectURL(blob);
+      try {
+        blobUrls[url] = blob;
+      } catch (e) {}
+      return url;
+    };
+    document.addEventListener(
+      "click",
+      function (ev) {
+        try {
+          if (!isNative()) return;
+          var a =
+            ev.target && ev.target.closest
+              ? ev.target.closest("a[download]")
+              : null;
+          if (!a) return;
+          var href = a.href || "";
+          var blob = blobUrls[href];
+          if (!blob) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          var filename =
+            a.getAttribute("download") || "secrets-of-leonida-progress.json";
+          var readText =
+            typeof blob.text === "function"
+              ? blob.text()
+              : new Promise(function (resolve, reject) {
+                  var r = new FileReader();
+                  r.onload = function () {
+                    resolve(String(r.result || ""));
+                  };
+                  r.onerror = reject;
+                  r.readAsText(blob);
+                });
+          readText
+            .then(function (text) {
+              return nativeExport(text, filename);
+            })
+            .catch(function () {
+              /* share cancelled or plugin error: the web UI still
+                 shows its copy-the-backup fallback */
+            });
+        } catch (e) {}
+      },
+      true
+    );
+  }
 })();

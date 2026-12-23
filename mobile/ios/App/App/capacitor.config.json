@@ -1,0 +1,21 @@
+{
+	"appId": "com.leonidasecrets.app",
+	"appName": "Secrets of Leonida",
+	"webDir": "www",
+	"backgroundColor": "#12082e",
+	"server": {
+		"androidScheme": "https"
+	},
+	"plugins": {
+		"SplashScreen": {
+			"launchShowDuration": 800,
+			"backgroundColor": "#12082e",
+			"showSpinner": false
+		}
+	},
+	"packageClassList": [
+		"FilesystemPlugin",
+		"SharePlugin",
+		"SplashScreenPlugin"
+	]
+}

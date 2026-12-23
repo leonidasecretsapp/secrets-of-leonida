@@ -14,7 +14,9 @@
     "@capacitor/android": "^7.6.11",
     "@capacitor/cli": "^7.6.11",
     "@capacitor/core": "^7.6.11",
+    "@capacitor/filesystem": "^7.1.9",
     "@capacitor/ios": "^7.6.11",
+    "@capacitor/share": "^7.0.4",
     "@capacitor/splash-screen": "^7.0.5"
   },
   "devDependencies": {
