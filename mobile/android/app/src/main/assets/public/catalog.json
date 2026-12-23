@@ -1499,5 +1499,24 @@
     "timingEs": "En cualquier momento, explorando libremente; no hay misión ni puzle asociado.",
     "sourceName": "Dexerto / Polygon",
     "sourceUrl": "https://www.dexerto.com/wikis/gta-6/easter-eggs/looney-tunes-easter-egg/"
+  },
+  {
+    "slug": "couch-potato-mustang-357-tanglewood",
+    "category": "reward",
+    "zone": "port-gellhorn",
+    "x": 318,
+    "y": 402,
+    "titleEn": "Couch Potato Mustang .357 — The Revolver in the Hanging Couch",
+    "titleEs": "Couch Potato Mustang .357 — El revólver del sofá colgante",
+    "whereEn": "Off Tanglewood Lane in central Port Gellhorn, Kelly County, east of US-9, directly across the road from Dunk's Trailer (pin approximate): an old blue couch hangs by two ropes from a tree in front of a mobile home in the trailer yard.",
+    "whereEs": "Junto a Tanglewood Lane, en el centro de Port Gellhorn, Kelly County, al este de la US-9, justo enfrente de Dunk's Trailer (pin aproximado): un viejo sofá azul cuelga de dos cuerdas de un árbol frente a una casa móvil del parque de caravanas.",
+    "howEn": "1. Shoot both ropes holding the couch up in the tree (any firearm works) and let it drop to the ground. 2. Walk up to the fallen couch and use the Sit prompt: your character reaches behind the cushions and pulls out the revolver. Sitting is what reveals it — searching the couch does not.",
+    "howEs": "1. Dispara a las dos cuerdas que sujetan el sofá en el árbol (vale cualquier arma de fuego) y deja que caiga al suelo. 2. Acércate al sofá caído y usa la opción de sentarte: tu personaje mete la mano tras los cojines y saca el revólver. Es al sentarte cuando aparece; registrar el sofá no basta.",
+    "rewardEn": "The Couch Potato Mustang .357, a free unique variant of the Duke Mustang .357 magnum revolver (rusted black finish, white tape around the grip, six rounds; reported stats 5.7 Damage, 4.5 Accuracy, 8.4 Handling, 5.1 Range). Collecting it unlocks it permanently for both Jason and Lucia, retrievable free from a gun-store weapon locker or your personal vehicle's trunk. Like other unique weapons it cannot be modified.",
+    "rewardEs": "La Couch Potato Mustang .357, una variante única y gratuita del revólver magnum Duke Mustang .357 (acabado negro oxidado, cinta blanca en la empuñadura, seis balas; estadísticas descritas: 5,7 de daño, 4,5 de precisión, 8,4 de manejo y 5,1 de alcance). Al recogerla queda desbloqueada para siempre para Jason y Lucia, y puedes recuperarla gratis en el armero de una tienda de armas o en el maletero de tu vehículo personal. Como otras armas únicas, no se puede modificar.",
+    "timingEn": "Any time — no mission, robbery or payment needed; most players pick it up in Chapter 2, when the story brings you to Port Gellhorn and Dunk's Trailer.",
+    "timingEs": "En cualquier momento: no requiere misión, robo ni pago; la mayoría la recoge en el capítulo 2, cuando la historia te lleva a Port Gellhorn y a Dunk's Trailer.",
+    "sourceName": "PowerPyx / AltChar",
+    "sourceUrl": "https://www.powerpyx.com/gta-6-all-weapon-variants-locations"
   }
 ]

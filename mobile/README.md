@@ -16,7 +16,7 @@ store. No money spent. No developer accounts created.**
 |---|---|
 | `capacitor.config.ts` | App ID/name, `www` webDir, dark splash background `#12082e` |
 | `www/` | Built web bundle for the wrapper (generated, see below) |
-| `catalog-snapshot.json` | Static snapshot of the 79 secrets, taken from the web app's `server/src/catalog.ts` on 2026-12-22 |
+| `catalog-snapshot.json` | Static snapshot of the 80 secrets, taken from the web app on 2026-12-23 |
 | `src-offline/offline-actions.js` | Local replacement for the server `./actions` endpoint (see below) |
 | `scripts/build-www.mjs` | Rebuilds `www/` from the web prototype (read-only copy) |
 | `scripts/snapshot-catalog.mjs` | Refresh the catalog snapshot with Bun |
