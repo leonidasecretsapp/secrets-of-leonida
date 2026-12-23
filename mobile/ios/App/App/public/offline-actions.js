@@ -415,9 +415,14 @@
   // The web client exports progress by creating a Blob and clicking an
   // <a download> link. A Capacitor WebView silently ignores blob
   // downloads, so on device nothing was saved. Here we intercept that
-  // exact click, write the JSON with @capacitor/filesystem and open the
-  // native share sheet (@capacitor/share) so the user can save it to
-  // Files/Drive or send it. In a plain browser (no Capacitor bridge)
+  // exact click and save the JSON straight into the phone's public
+  // Downloads folder via the local SolDownloads plugin (MediaStore on
+  // Android 10+, no permission), so it shows up in My Files. The
+  // share sheet alone was not enough: Samsung's does not offer
+  // "save to Files", leaving nowhere obvious to put the backup.
+  // If SolDownloads is unavailable (iOS, old Android without the
+  // storage permission) we fall back to @capacitor/filesystem +
+  // @capacitor/share. In a plain browser (no Capacitor bridge)
   // nothing is intercepted and the normal download happens.
   function nativePlugin(plugin, method, opts) {
     var C = window.Capacitor;
@@ -437,8 +442,57 @@
         (C.Plugins && C.Plugins.Filesystem))
     );
   }
+  function showToast(msg) {
+    try {
+      if (typeof document === "undefined" || !document.body) return;
+      var el = document.createElement("div");
+      el.textContent = msg;
+      el.setAttribute("role", "status");
+      el.style.cssText =
+        "position:fixed;left:16px;right:16px;bottom:24px;z-index:99999;" +
+        "background:#1a0b2e;color:#fff;border:1px solid #ff2e88;" +
+        "border-radius:12px;padding:12px 14px;font:600 14px system-ui,sans-serif;" +
+        "text-align:center;box-shadow:0 4px 24px rgba(0,0,0,.45);word-break:break-all";
+      document.body.appendChild(el);
+      setTimeout(function () {
+        try {
+          el.remove();
+        } catch (e) {}
+      }, 4500);
+    } catch (e) {}
+  }
   function nativeExport(text, filename) {
     var name = filename || "secrets-of-leonida-progress.json";
+    // Primary path: save directly into the public Downloads folder.
+    return nativePlugin("SolDownloads", "save", {
+      filename: name,
+      text: text,
+    })
+      .then(function (res) {
+        var savedName = (res && res.filename) || name;
+        showToast(
+          read("sol_lang_v1", "en") === "es"
+            ? "✅ Guardado en Descargas: " + savedName
+            : "✅ Saved to Downloads: " + savedName
+        );
+        return {
+          uri: res && res.uri,
+          path: (res && res.path) || "Download/" + savedName,
+          savedToDownloads: true,
+        };
+      })
+      .catch(function () {
+        return shareExport(text, name).catch(function (err) {
+          showToast(
+            read("sol_lang_v1", "en") === "es"
+              ? "⚠️ No se pudo guardar la copia. Prueba «Copiar la copia»."
+              : "⚠️ Couldn't save the backup. Try \u201cCopy the backup\u201d."
+          );
+          throw err;
+        });
+      });
+  }
+  function shareExport(text, name) {
     function writeTo(directory) {
       return nativePlugin("Filesystem", "writeFile", {
         path: name,

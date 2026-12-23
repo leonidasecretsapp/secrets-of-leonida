@@ -246,13 +246,14 @@ const goodArgs = {
 }
 
 
-// (h) native export: Filesystem write + Share sheet via Capacitor bridge
+// (h) native export fallback: SolDownloads unavailable -> Filesystem + Share
 {
   const env = makeEnv("success");
   const calls = [];
   globalThis.window.Capacitor = {
     nativePromise: async (plugin, method, opts) => {
       calls.push([plugin, method, opts]);
+      if (plugin === "SolDownloads") throw new Error("plugin unavailable");
       if (plugin === "Filesystem" && opts.directory === "DOCUMENTS")
         throw new Error("permission denied");
       if (plugin === "Filesystem") return { uri: "file:///cache/" + opts.path };
@@ -260,10 +261,40 @@ const goodArgs = {
     },
   };
   const r = await globalThis.window.__solNativeExport('{"found":[]}', "secrets-of-leonida-progress-2026-12-23.json");
-  check("(h) falls back to CACHE when DOCUMENTS fails", calls[0][2].directory === "DOCUMENTS" && calls[1][2].directory === "CACHE", calls);
-  check("(h) writes the JSON text utf8", calls[1][2].data === '{"found":[]}' && calls[1][2].encoding === "utf8", calls);
-  check("(h) opens share sheet with the file uri", calls[2][0] === "Share" && calls[2][2].files[0] === "file:///cache/secrets-of-leonida-progress-2026-12-23.json", calls);
+  check("(h) falls back to CACHE when DOCUMENTS fails", calls[0][0] === "SolDownloads" && calls[1][2].directory === "DOCUMENTS" && calls[2][2].directory === "CACHE", calls);
+  check("(h) writes the JSON text utf8", calls[2][2].data === '{"found":[]}' && calls[2][2].encoding === "utf8", calls);
+  check("(h) opens share sheet with the file uri", calls[3][0] === "Share" && calls[3][2].files[0] === "file:///cache/secrets-of-leonida-progress-2026-12-23.json", calls);
   check("(h) resolves shared", r.shared === true, r);
+  delete globalThis.window.Capacitor;
+}
+
+// (i) native export primary: saves straight to Downloads, no share sheet
+{
+  const env = makeEnv("success");
+  const calls = [];
+  globalThis.window.Capacitor = {
+    nativePromise: async (plugin, method, opts) => {
+      calls.push([plugin, method, opts]);
+      if (plugin === "SolDownloads")
+        return { uri: "content://media/external/downloads/1", filename: opts.filename, path: "Download/" + opts.filename };
+      throw new Error("should not be called: " + plugin);
+    },
+  };
+  const r = await globalThis.window.__solNativeExport('{"found":[]}', "secrets-of-leonida-progress-2026-12-23.json");
+  check("(i) SolDownloads.save called with filename+text", calls.length === 1 && calls[0][0] === "SolDownloads" && calls[0][1] === "save" && calls[0][2].filename === "secrets-of-leonida-progress-2026-12-23.json" && calls[0][2].text === '{"found":[]}', calls);
+  check("(i) resolves savedToDownloads with path", r.savedToDownloads === true && r.path === "Download/secrets-of-leonida-progress-2026-12-23.json", r);
+  delete globalThis.window.Capacitor;
+}
+
+// (j) native export total failure rejects (error toast shown in app)
+{
+  const env = makeEnv("success");
+  globalThis.window.Capacitor = {
+    nativePromise: async () => { throw new Error("nope"); },
+  };
+  let rejected = false;
+  try { await globalThis.window.__solNativeExport("{}", "x.json"); } catch { rejected = true; }
+  check("(j) rejects when Downloads and share both fail", rejected);
   delete globalThis.window.Capacitor;
 }
 
